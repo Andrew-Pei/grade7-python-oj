@@ -28,9 +28,12 @@ js/app.js             路由、渲染与交互
 js/judge.js           判题（客观题比对 + Skulpt 编程题判题）
 js/judge-worker.js    在 Web Worker 中运行学生代码
 js/store.js           本地存储（localStorage）
+js/cloud-config.js    云端配置（Supabase 地址与 anon key，可留空）
+js/cloud.js           云端同步（上报提交、教师端拉取）
 vendor/               Skulpt 解释器（离线）
 tools/weeks/wNN.js    每周题目源文件
 tools/build.js        构建脚本
+tools/supabase.sql    Supabase 建表脚本
 tools/answer-key.md   教师参考答案（构建生成）
 ```
 
@@ -40,6 +43,26 @@ tools/answer-key.md   教师参考答案（构建生成）
 2. 在本目录执行 `node tools/build.js`。
 3. 脚本会用与网页相同的 Skulpt 解释器实跑每道编程题的标准答案，自动生成测试点期望输出，并校验读程序题答案；有任何不一致会直接报错。
 4. 构建成功后得到新的 `js/data.js`、`js/answers.js` 与 `tools/answer-key.md`。
+
+## 云端收集成绩（可选）
+
+不配置时学生成绩只存在各自浏览器里，教师端只能看到本机数据。若要让老师实时看到全班提交：
+
+1. 注册 [Supabase](https://supabase.com/) 并新建一个免费项目。
+2. 打开 **SQL Editor**，粘贴 `tools/supabase.sql` 的全部内容并执行，创建成绩表和提交函数。
+3. 在 **Project Settings → API** 复制 `Project URL` 和 `anon public` key。
+4. 填入 `js/cloud-config.js`：
+
+```js
+window.OJ_CLOUD_CONFIG = {
+  url: 'https://你的项目.supabase.co',
+  anonKey: '你的 anon public key'
+};
+```
+
+5. 重新部署。之后学生每次提交都会自动上报；教师端标题旁的标签会显示「云端」，点「刷新」即可拉取全班成绩。
+
+> 注意：anon key 会公开在网页里，任何拿到地址的人都能读取成绩表（含姓名、班级、分数）。课堂使用没问题；若涉及敏感信息，建议改用带了访问控制的后端。断网时提交会先进本机待传队列，联网后自动补传。
 
 ## 部署
 

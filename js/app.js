@@ -18,6 +18,7 @@
   var cloudOK = false;
   var cloudState = 'off';
   var cloudAt = 0;
+  var cloudError = '';
   if (Cloud) {
     Cloud.onChange(function (v) {
       cloudOK = v;
@@ -470,7 +471,8 @@
     });
     var body = '<div class="crumb"><a href="#/home">课程</a> / 教师端</div>' +
       '<h1 class="page-title">教师端 <span class="tag">' +
-      (cloudState === 'ok' ? '云端' : cloudState === 'syncing' ? '同步中' : '本机') + '</span></h1>' +
+      (cloudState === 'ok' ? '云端' : cloudState === 'syncing' ? '同步中' : cloudState === 'error' ? '同步失败' : '本机') + '</span></h1>' +
+      (cloudState === 'error' && cloudError ? '<p class="muted small">云端错误：' + esc(cloudError) + '</p>' : '') +
       '<div class="stat-cards"><div class="stat-card"><b>' + total + '</b><span>学生</span></div>' +
       '<div class="stat-card"><b>' + avg + '</b><span>平均分 / ' + DATA.meta.totalPoints + '</span></div>' +
       '<div class="stat-card"><b>' + rows.filter(function (r) { return r.solved > 0; }).length + '</b><span>有提交</span></div>' +
@@ -607,7 +609,7 @@
     if (cloudState === 'syncing') return;
     cloudState = 'syncing'; render();
     Cloud.pullAll().then(function (r) {
-      if (!r.ok) { cloudState = 'error'; render(); return; }
+      if (!r.ok) { cloudState = 'error'; cloudError = r.error || '未知错误'; render(); return; }
       Store.mergeCloudRows(r.rows);
       cloudState = 'ok'; cloudAt = Date.now();
       render();
