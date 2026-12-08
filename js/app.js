@@ -473,6 +473,7 @@
       '<h1 class="page-title">教师端 <span class="tag">' +
       (cloudState === 'ok' ? '云端' : cloudState === 'syncing' ? '同步中' : cloudState === 'error' ? '同步失败' : '本机') + '</span></h1>' +
       (cloudState === 'error' && cloudError ? '<p class="muted small">云端错误：' + esc(cloudError) + '</p>' : '') +
+      (cloudState === 'ok' && cloudAt ? '<p class="muted small">上次同步：' + new Date(cloudAt).toLocaleTimeString('zh-CN') + '</p>' : '') +
       '<div class="stat-cards"><div class="stat-card"><b>' + total + '</b><span>学生</span></div>' +
       '<div class="stat-card"><b>' + avg + '</b><span>平均分 / ' + DATA.meta.totalPoints + '</span></div>' +
       '<div class="stat-card"><b>' + rows.filter(function (r) { return r.solved > 0; }).length + '</b><span>有提交</span></div>' +
@@ -490,6 +491,7 @@
       '<button class="btn small" data-act="export-detail">导出明细</button>' +
       '<button class="btn small" data-act="import-detail" title="可一次选择多个 CSV">导入合并</button>' +
       '<button class="btn small" data-act="cloud-refresh">刷新</button>' +
+      '<button class="btn small" data-act="cloud-full" title="清空同步记录，重新拉取全部成绩">全量同步</button>' +
       '<input type="file" id="import-file" accept=".csv,text/csv" multiple hidden></div></div>' +
       '<div class="table-wrap"><table class="table"><thead><tr><th>姓名</th><th>班级</th>' + th('no', '学号') + th('score', '得分') + '<th>完成度</th><th>最近提交</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (r) {
@@ -604,17 +606,27 @@
     });
   }
 
-  function syncClass() {
+  function syncClass(forceFull) {
     if (!cloudOK) { cloudState = 'off'; render(); return; }
     if (cloudState === 'syncing') return;
     cloudState = 'syncing'; render();
-    Cloud.pullAll().then(function (r) {
+    var since = forceFull ? '' : getCursor();
+    Cloud.pullAll(since).then(function (r) {
       if (!r.ok) { cloudState = 'error'; cloudError = r.error || '未知错误'; render(); return; }
       Store.mergeCloudRows(r.rows);
+      var next = since;
+      (r.rows || []).forEach(function (row) {
+        if (row.submitted_at && (!next || String(row.submitted_at) > next)) next = String(row.submitted_at);
+      });
+      if (next) setCursor(next);
       cloudState = 'ok'; cloudAt = Date.now();
       render();
     });
   }
+
+  var CURSOR_KEY = 'oj_cloud_cursor_v1';
+  function getCursor() { try { return localStorage.getItem(CURSOR_KEY) || ''; } catch (e) { return ''; } }
+  function setCursor(t) { try { localStorage.setItem(CURSOR_KEY, t); } catch (e) {} }
 
   /* ---------- 提交判题 ---------- */
   async function doSubmit(pid) {
@@ -777,6 +789,9 @@
       var fi = document.getElementById('import-file'); if (fi) fi.click();
     } else if (act === 'cloud-refresh') {
       syncClass();
+    } else if (act === 'cloud-full') {
+      setCursor('');
+      syncClass(true);
     } else if (act === 'tsort') {
       var key = t.dataset.key;
       if (teacherSort.key === key) teacherSort.dir = teacherSort.dir === 'asc' ? 'desc' : 'asc';

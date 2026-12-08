@@ -68,9 +68,22 @@
     return request(q, { headers: headers() });
   }
 
-  function pullAll() {
+  /* sinceIso 为空时全量拉取；否则只取该时间之后有变动的记录（增量）
+   * Supabase 单次最多返回 1000 行，这里按页拉取直到取完 */
+  function pullAll(sinceIso) {
     if (!ok) return Promise.resolve({ ok: false, rows: [] });
-    return request('/rest/v1/oj_scores?select=*&limit=20000', { headers: headers() });
+    var PAGE = 1000, all = [];
+    function fetchPage(offset) {
+      var q = '/rest/v1/oj_scores?select=*&order=submitted_at.asc,id.asc&limit=' + PAGE + '&offset=' + offset;
+      if (sinceIso) q += '&submitted_at=gt.' + encodeURIComponent(sinceIso);
+      return request(q, { headers: headers() }).then(function (r) {
+        if (!r.ok) return { ok: false, rows: [], error: r.error };
+        all = all.concat(r.rows);
+        if (r.rows.length < PAGE || all.length >= 200000) return { ok: true, rows: all };
+        return fetchPage(offset + PAGE);
+      });
+    }
+    return fetchPage(0);
   }
 
   window.OJCloud = {
