@@ -121,11 +121,6 @@
 
   /* ---------- 身份 ---------- */
   var ROSTER = window.OJ_ROSTER || [];
-  var rosterClasses = (function () {
-    var set = {};
-    ROSTER.forEach(function (r) { set[r.c] = true; });
-    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
-  })();
   function rosterFind(name, cNo, kNo) {
     return ROSTER.find(function (r) { return r.n === name && r.c === cNo && r.k === kNo; }) || null;
   }
@@ -255,7 +250,7 @@
       '<h1>' + esc(w.title) + '</h1><p class="muted">' + esc(w.topic) + '</p></div>' +
       '<a class="btn ghost" href="#/week/' + (w.id > 1 ? w.id - 1 : 1) + '">上一周</a>' +
       '<a class="btn ghost" href="#/week/' + (w.id < allWeeks.length ? w.id + 1 : allWeeks.length) + '">下一周</a></section>' +
-      '<section class="knowledge"><h2>知识点</h2><ul>' + w.knowledge.map(function (k) { return '<li>' + mdInline(k) + '</li>'; }).join('') + '</ul></section>' +
+      '<section class="knowledge no-copy"><h2>知识点</h2><ul>' + w.knowledge.map(function (k) { return '<li>' + mdInline(k) + '</li>'; }).join('') + '</ul></section>' +
       '<section class="section"><div class="section-head"><h2>基础任务</h2><span class="muted">' + basics.length + ' 题 · ' + basics.reduce(function (a, p) { return a + p.points; }, 0) + ' 分</span></div>' +
       '<div class="prob-list">' + basics.map(probRow).join('') + '</div></section>' +
       (advs.length ? '<section class="section"><div class="section-head"><h2>进阶挑战</h2><span class="muted">' + advs.length + ' 题 · ' + advs.reduce(function (a, p) { return a + p.points; }, 0) + ' 分 · 逐题解锁</span></div>' +
@@ -269,13 +264,13 @@
     var saved = r ? (r.lastAnswer !== undefined ? r.lastAnswer : '') : '';
     var key = window.OJAnswers.get(p.id).answer;
     if (p.type === 'choice') {
-      return '<div class="options">' + p.options.map(function (o, i) {
+      return '<div class="options no-copy">' + p.options.map(function (o, i) {
         return '<label class="option ' + (Number(saved) === i ? 'selected' : '') + '"><input type="radio" name="answer" value="' + i + '" ' + (Number(saved) === i ? 'checked' : '') + '>' +
           '<span class="opt-key">' + String.fromCharCode(65 + i) + '</span><span>' + esc(o) + '</span></label>';
       }).join('') + '</div>';
     }
     if (p.type === 'judge') {
-      return '<div class="options two">' +
+      return '<div class="options two no-copy">' +
         ['正确', '错误'].map(function (t, i) {
           var v = i === 0 ? 'true' : 'false';
           return '<label class="option ' + (String(saved) === v ? 'selected' : '') + '"><input type="radio" name="answer" value="' + v + '" ' + (String(saved) === v ? 'checked' : '') + '>' +
@@ -295,9 +290,16 @@
 
   function editorArea(p) {
     var r = rec(p.id);
-    var code = (editorState.problemId === p.id) ? editorState.code : (r && r.lastCode || p.starter || '# 在这里写你的 Python 代码\n');
-    return '<div class="editor-wrap">' +
+    var draft = null;
+    try { draft = localStorage.getItem('oj_draft_' + p.id); } catch (e) {}
+    var base = (editorState.problemId === p.id) ? editorState.code : (r && r.lastCode || p.starter || '# 在这里写你的 Python 代码\n');
+    var code = (draft !== null && draft !== '') ? draft : base;
+    return '<div class="editor-wrap" id="editor-wrap">' +
       '<div class="editor-toolbar"><span class="editor-title">main.py</span>' +
+      '<span class="editor-status" id="editor-status">行 1，列 1</span>' +
+      '<button class="mini-btn" data-act="font-minus" title="缩小字号">A−</button>' +
+      '<button class="mini-btn" data-act="font-plus" title="放大字号">A+</button>' +
+      '<button class="mini-btn" data-act="editor-full" title="全屏编辑">⛶</button>' +
       '<button class="mini-btn" data-act="reset-code">模板</button>' +
       '<button class="mini-btn" data-act="self-run">自测</button></div>' +
       '<div class="editor"><div class="gutter" id="gutter"></div>' +
@@ -322,8 +324,8 @@
     var left = '<div class="crumb"><a href="#/home">课程</a> / <a href="#/week/' + p.week + '">第 ' + p.week + ' 周</a> / ' + esc(p.title) + '</div>' +
       '<div class="problem-card"><div class="pc-head"><span class="tag">' + typeName(p.type) + '</span>' +
       (p.adv ? '<span class="tag adv-tag">进阶</span>' : '') + '<span class="tag">' + p.points + ' 分</span>' + (isSolved(p.id) ? '<span class="tag ok-tag">已通过</span>' : (r ? '<span class="tag warn-tag">' + r.tries + ' 次</span>' : '')) + '</div>' +
-      '<h1>' + esc(p.title) + '</h1><div class="pc-desc">' + mdInline(p.desc) + '</div>' +
-      (p.snippet ? '<pre class="code-block">' + hl(p.snippet) + '</pre>' : '') +
+      '<h1>' + esc(p.title) + '</h1><div class="pc-desc no-copy">' + mdInline(p.desc) + '</div>' +
+      (p.snippet ? '<pre class="code-block no-copy">' + hl(p.snippet) + '</pre>' : '') +
       (p.type === 'code' ? '<div class="tips">在线判题使用 Python 3：用 <code>input()</code> 读入，用 <code>print()</code> 输出。</div>' : '') +
       '</div>';
     var right = '<div class="answer-card">' +
@@ -449,6 +451,13 @@
       }
       return dirMul * ((a.score || 0) - (b.score || 0)) || (b.solved || 0) - (a.solved || 0) || a.name.localeCompare(b.name, 'zh');
     });
+    // 为每个学生附加逐周完成情况（W01–W16）
+    var stuById = {};
+    Store.data.students.forEach(function (s) { stuById[s.id] = s; });
+    rows.forEach(function (r) {
+      var s = stuById[r.id];
+      r.byWeek = s ? Store.progress(s).byWeek : [];
+    });
     var total = rows.length;
     var allTotal = allRows.length;
     var avg = total ? Math.round(rows.reduce(function (a, r) { return a + r.score; }, 0) / total) : 0;
@@ -493,12 +502,18 @@
       '<button class="btn small" data-act="cloud-refresh">刷新</button>' +
       '<button class="btn small" data-act="cloud-full" title="清空同步记录，重新拉取全部成绩">全量同步</button>' +
       '<input type="file" id="import-file" accept=".csv,text/csv" multiple hidden></div></div>' +
-      '<div class="table-wrap"><table class="table"><thead><tr><th>姓名</th><th>班级</th>' + th('no', '学号') + th('score', '得分') + '<th>完成度</th><th>最近提交</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>姓名</th><th>班级</th>' + th('no', '学号') + th('score', '得分') + '<th>完成度</th><th>最近提交</th>' +
+      '<th class="week-th" title="每周任务：深=全对，浅=部分，空=未做，E=测评">逐周完成</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (r) {
+        var cells = (r.byWeek || []).map(function (w) {
+          var cls = w.score >= w.max && w.max > 0 ? 'wk-full' : (w.score > 0 ? 'wk-part' : 'wk-none');
+          return '<span class="wk ' + cls + '" title="第' + w.week + '周 ' + esc(w.title) + '：' + w.score + '/' + w.max + ' 分' + (w.exam ? '（测评）' : '') + '">' + (w.exam ? 'E' : w.week) + '</span>';
+        }).join('');
         return '<tr><td><b>' + esc(r.name) + '</b></td><td>' + esc(Store.classLabel(r.klass)) + '</td><td>' + (r.no === null || r.no === undefined ? '—' : r.no) + '</td><td><b>' + r.score + '</b></td>' +
           '<td><div class="mini-bar"><i style="width:' + Math.round(r.score / r.max * 100) + '%"></i></div></td>' +
-          '<td class="muted small">' + (r.lastAt ? new Date(r.lastAt).toLocaleString('zh-CN') : '—') + '</td></tr>';
-      }).join('') : '<tr><td colspan="6" class="empty">暂无数据</td></tr>') + '</tbody></table></div></section>' +
+          '<td class="muted small">' + (r.lastAt ? new Date(r.lastAt).toLocaleString('zh-CN') : '—') + '</td>' +
+          '<td><div class="week-cells">' + (cells || '<span class="muted small">—</span>') + '</div></td></tr>';
+      }).join('') : '<tr><td colspan="7" class="empty">暂无数据</td></tr>') + '</tbody></table></div></section>' +
       '<section class="section"><div class="section-head"><h2>各周完成情况</h2><span class="muted small">做过 / 全对</span></div>' +
       '<div class="stat-list">' + weekStat.map(function (x) {
         return '<div class="stat-row"><span class="sr-name">W' + String(x.w.id).padStart(2, '0') + ' ' + esc(x.w.title) + (x.w.exam ? ' <span class="tag exam-tag">测评</span>' : '') + '</span>' +
@@ -541,26 +556,126 @@
   function initEditor(p) {
     if (!p || p.type !== 'code') return;
     var ta = document.getElementById('code-editor'), gutter = document.getElementById('gutter');
+    var status = document.getElementById('editor-status');
     if (!ta) return;
     editorState.problemId = p.id;
     editorState.code = ta.value;
+    // 字号（0=默认 13px），全站记忆
+    var fs = parseInt(Store.settings.editorFontSize, 10);
+    if (isNaN(fs)) fs = 13;
+    applyFont(fs);
+    function applyFont(size) {
+      fs = Math.max(11, Math.min(20, size));
+      ta.style.fontSize = fs + 'px';
+      if (gutter) gutter.style.fontSize = fs + 'px';
+    }
+    window.__ojEditorFont = function (delta) {
+      applyFont(fs + delta);
+      Store.settings.editorFontSize = fs; Store.save();
+    };
+    function cursorInfo() {
+      var pos = ta.selectionStart;
+      var before = ta.value.slice(0, pos);
+      var line = before.split('\n').length;
+      var col = pos - before.lastIndexOf('\n');
+      if (status) status.textContent = '行 ' + line + '，列 ' + col + ' · ' + ta.value.length + ' 字符';
+    }
     function syncGutter() {
       var n = ta.value.split('\n').length;
-      gutter.innerHTML = Array.from({ length: n }, function (_, i) { return i + 1; }).join('\n');
-      gutter.scrollTop = ta.scrollTop;
+      if (gutter) {
+        gutter.innerHTML = Array.from({ length: n }, function (_, i) { return i + 1; }).join('\n');
+        gutter.scrollTop = ta.scrollTop;
+      }
+      cursorInfo();
+    }
+    function changed() {
+      editorState.code = ta.value;
+      // 草稿按题目自动保存到本机，防止刷新/误关丢代码
+      try { localStorage.setItem('oj_draft_' + p.id, ta.value); } catch (e) {}
+      syncGutter();
     }
     syncGutter();
-    ta.addEventListener('input', function () { editorState.code = ta.value; syncGutter(); });
-    ta.addEventListener('scroll', function () { gutter.scrollTop = ta.scrollTop; });
+    ta.addEventListener('input', changed);
+    ta.addEventListener('scroll', function () { if (gutter) gutter.scrollTop = ta.scrollTop; });
+    ta.addEventListener('click', cursorInfo);
+    ta.addEventListener('keyup', cursorInfo);
+    // 行缩进工具
+    function indentBlock(delta) {
+      var st = ta.selectionStart, en = ta.selectionEnd;
+      var lineStart = ta.value.lastIndexOf('\n', st - 1) + 1;
+      var lineEnd = ta.value.indexOf('\n', en);
+      if (lineEnd === -1) lineEnd = ta.value.length;
+      var block = ta.value.slice(lineStart, lineEnd);
+      var lines = block.split('\n');
+      if (delta > 0) {
+        lines = lines.map(function (l) { return '    ' + l; });
+      } else {
+        lines = lines.map(function (l) { return l.replace(/^ {1,4}/, ''); });
+      }
+      var repl = lines.join('\n');
+      ta.value = ta.value.slice(0, lineStart) + repl + ta.value.slice(lineEnd);
+      ta.selectionStart = lineStart; ta.selectionEnd = lineStart + repl.length;
+      changed();
+    }
+    // 成对符号（Python 常用括号与引号）
+    var PAIR = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
+    var CLOSE = { ')': '(', ']': '[', '}': '{' };
     ta.addEventListener('keydown', function (e) {
+      var st = ta.selectionStart, en = ta.selectionEnd;
+      // Ctrl+Enter 提交（保持原行为）
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSubmit(p.id); return; }
+      // Shift+Tab 反缩进
+      if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); indentBlock(-1); return; }
+      // Tab 缩进：多行选中时整块缩进
       if (e.key === 'Tab') {
         e.preventDefault();
-        var st = ta.selectionStart, en = ta.selectionEnd;
+        if (st !== en) { indentBlock(1); return; }
         ta.value = ta.value.slice(0, st) + '    ' + ta.value.slice(en);
         ta.selectionStart = ta.selectionEnd = st + 4;
-        editorState.code = ta.value; syncGutter();
+        changed();
+        return;
       }
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSubmit(p.id); }
+      // 成对符号自动补全（光标无选中时）
+      if (PAIR[e.key] && st === en) {
+        e.preventDefault();
+        var close = PAIR[e.key];
+        ta.value = ta.value.slice(0, st) + e.key + close + ta.value.slice(en);
+        ta.selectionStart = ta.selectionEnd = st + 1;
+        changed();
+        return;
+      }
+      // 选中文本时用符号包裹
+      if (PAIR[e.key] && st !== en && (e.key === '(' || e.key === '"' || e.key === "'")) {
+        e.preventDefault();
+        var sel = ta.value.slice(st, en), c = PAIR[e.key];
+        ta.value = ta.value.slice(0, st) + e.key + sel + c + ta.value.slice(en);
+        ta.selectionStart = st + 1; ta.selectionEnd = en + 1;
+        changed();
+        return;
+      }
+      // 退格：光标在空的成对符号中间时，成对删除
+      if (e.key === 'Backspace' && st === en && st > 0) {
+        var prev = ta.value[st - 1], next = ta.value[st];
+        if (CLOSE[next] === prev || (prev === next && (prev === '"' || prev === "'"))) {
+          e.preventDefault();
+          ta.value = ta.value.slice(0, st - 1) + ta.value.slice(st + 1);
+          ta.selectionStart = ta.selectionEnd = st - 1;
+          changed();
+          return;
+        }
+      }
+      // 智能回车：继承上一行缩进，行尾是冒号时多缩进一级（Python 块结构）
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+        var ls = ta.value.lastIndexOf('\n', st - 1) + 1;
+        var line = ta.value.slice(ls, st);
+        var indent = (line.match(/^\s*/) || [''])[0];
+        if (/:\s*$/.test(line)) indent += '    ';
+        e.preventDefault();
+        ta.value = ta.value.slice(0, st) + '\n' + indent + ta.value.slice(en);
+        ta.selectionStart = ta.selectionEnd = st + 1 + indent.length;
+        changed();
+        return;
+      }
     });
     // 选中单选项高亮由全局 change 委托处理，避免旧选中态残留
   }
@@ -660,6 +775,8 @@
       res = { status: 'RE', score: 0, maxScore: p.points, error: '判题出错：' + String(e.message || e) };
     }
     Store.submit(pid, res, { code: code, answer: answer });
+    // 提交后以 lastCode 为准，清掉草稿避免下次打开显示旧草稿
+    if (p.type === 'code') { try { localStorage.removeItem('oj_draft_' + pid); } catch (e) {} }
     var snap = snapshot(pid);
     if (snap) {
       var qid = Store.queuePush(snap);
@@ -714,10 +831,8 @@
         return;
       }
       if (!cNo) return;
-      if (rosterClasses.indexOf(cNo) !== -1) {
-        // 名单已导入的班级：姓名 + 学号 必须匹配名单
-        if (!rosterFind(name, cNo, no)) { toast('名单中查无此人，请核对姓名、班级、学号', 'warn'); return; }
-      }
+      // 严格白名单：姓名 + 班级 + 学号 必须同时命中名单，名单外班级一律拒绝
+      if (!rosterFind(name, cNo, no)) { toast('名单中查无此人，请核对姓名、班级、学号', 'warn'); return; }
       klass = '初一(' + cNo + ')班 ' + no + '号';
       teacherMode = false;
       Store.ensureStudent(name, klass, no); render(); toast('欢迎，' + name, 'ok');
@@ -776,7 +891,17 @@
           ta.dispatchEvent(new Event('input'));
         }
       }
-    } else if (act === 'self-run') { var box = document.getElementById('self-run-box'); if (box) box.hidden = false; }
+    } else if (act === 'font-plus') { if (window.__ojEditorFont) window.__ojEditorFont(1); }
+    else if (act === 'font-minus') { if (window.__ojEditorFont) window.__ojEditorFont(-1); }
+    else if (act === 'editor-full') {
+      var wrap = document.getElementById('editor-wrap');
+      if (wrap) {
+        wrap.classList.toggle('fullscreen');
+        document.body.style.overflow = wrap.classList.contains('fullscreen') ? 'hidden' : '';
+        if (wrap.classList.contains('fullscreen')) { var eta = document.getElementById('code-editor'); if (eta) eta.focus(); }
+      }
+    }
+    else if (act === 'self-run') { var box = document.getElementById('self-run-box'); if (box) box.hidden = false; }
     else if (act === 'close-run') { var b2 = document.getElementById('self-run-box'); if (b2) b2.hidden = true; }
     else if (act === 'do-run') { await selfRun(route().arg); }
     else if (act === 'toggle-test') {
@@ -851,6 +976,39 @@
     }
     next(0);
   });
+
+  /* 题目内容禁止复制：拦截题干/样例代码/知识点/选项的复制、右键、拖选与长按。
+     只拦 .no-copy 区域，且未命中可编辑元素（编辑区/答题框）时才阻止；
+     这是课堂软锁，用于防止直接拷题问 AI，不能替代正式版权保护。 */
+  (function () {
+    function editable(el) {
+      return !!(el && el.closest && el.closest('textarea, input, [contenteditable="true"]'));
+    }
+    function guarded(el) {
+      return !!(el && el.closest && el.closest('.no-copy'));
+    }
+    ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart'].forEach(function (evt) {
+      document.addEventListener(evt, function (e) {
+        if (guarded(e.target) && !editable(e.target)) e.preventDefault();
+      }, false);
+    });
+    // 键盘 Ctrl/Cmd + C / X：兜底拦截（selection 落在 no-copy 内时）；Esc 退出编辑器全屏
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var wrap = document.getElementById('editor-wrap');
+        if (wrap && wrap.classList.contains('fullscreen')) {
+          wrap.classList.remove('fullscreen'); document.body.style.overflow = '';
+        }
+        return;
+      }
+      var k = String(e.key || '').toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || (k !== 'c' && k !== 'x')) return;
+      var sel = window.getSelection && window.getSelection();
+      if (sel && sel.anchorNode && guarded(sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode)) {
+        e.preventDefault();
+      }
+    });
+  })();
 
   window.addEventListener('hashchange', render);
   render();
