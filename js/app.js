@@ -121,17 +121,29 @@
 
   /* ---------- 身份 ---------- */
   var ROSTER = window.OJ_ROSTER || [];
-  function rosterFind(name, cNo, kNo) {
-    return ROSTER.find(function (r) { return r.n === name && r.c === cNo && r.k === kNo; }) || null;
+  function rosterFind(name, grade, cNo, kNo) {
+    return ROSTER.find(function (r) {
+      return r.n === name && (r.g || Store.defaultGrade) === grade && r.c === cNo && r.k === kNo;
+    }) || null;
+  }
+  // 分组键：年级 + 班号，避免不同年级同班号混在一起
+  function classGroupKey(klass) {
+    var g = Store.gradeOf(klass) || '其他年级';
+    var c = Store.classNo(klass);
+    return g + '|' + (c === null ? '其他' : c);
+  }
+  function classGroupLabel(klass) {
+    var g = Store.gradeOf(klass) || '其他年级';
+    var c = Store.classNo(klass);
+    return g + (c === null ? '' : '(' + c + ')班');
   }
   function switchChips(existing) {
     var groups = {};
     existing.forEach(function (s) {
-      var k = Store.classNo(s.klass);
-      k = k === null ? '其他' : k;
+      var k = classGroupKey(s.klass);
       (groups[k] = groups[k] || []).push(s);
     });
-    var keys = Object.keys(groups).sort(function (a, b) { return a - b; });
+    var keys = Object.keys(groups).sort(function (a, b) { return a.localeCompare(b, 'zh'); });
     if (switchClassFilter !== '' && !groups[switchClassFilter]) switchClassFilter = '';
     var list = switchClassFilter !== '' ? groups[switchClassFilter] : existing;
     return '<div class="identity-existing">' +
@@ -139,8 +151,7 @@
       '<select id="switch-class" class="switch-select">' +
       '<option value="">全部班级 · ' + existing.length + ' 人</option>' +
       keys.map(function (k) {
-        var label = k === '其他' ? '其他' : '初一(' + k + ')班';
-        return '<option value="' + esc(k) + '"' + (switchClassFilter == k ? ' selected' : '') + '>' + esc(label) + ' · ' + groups[k].length + ' 人</option>';
+        return '<option value="' + esc(k) + '"' + (switchClassFilter == k ? ' selected' : '') + '>' + esc(classGroupLabel(groups[k][0].klass)) + ' · ' + groups[k].length + ' 人</option>';
       }).join('') + '</select></div>' +
       '<div class="chip-row">' + list.map(function (s) {
         return '<button class="chip" data-act="switch" data-id="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(s.klass) + '</button>';
@@ -152,6 +163,9 @@
       '<div class="identity-head"><div class="logo-mark">OJ</div><h1>' + esc(Store.settings.siteTitle) + '</h1></div>' +
       '<div class="identity-body">' +
       '<form id="identity-form">' +
+      '<label>年级<select name="grade" required>' + Store.grades.map(function (g) {
+        return '<option value="' + esc(g) + '"' + (g === Store.defaultGrade ? ' selected' : '') + '>' + esc(g) + '</option>';
+      }).join('') + '</select></label>' +
       '<label>姓名<input name="name" required maxlength="20" placeholder="张小明" autocomplete="off"></label>' +
       '<label>班级<input name="klassNo" type="number" required min="0" max="99" placeholder="18" autocomplete="off"></label>' +
       '<label>学号<input name="no" type="number" required min="0" max="99" placeholder="30" autocomplete="off"></label>' +
@@ -288,6 +302,12 @@
     return '';
   }
 
+  function sampleInput(p) {
+    var s = String(p.snippet || '');
+    var m = s.match(/输入[：:]\s*([\s\S]*?)\s*\n\s*输出[：:]/);
+    return m ? m[1].trim() : '';
+  }
+
   function editorArea(p) {
     var r = rec(p.id);
     var draft = null;
@@ -307,7 +327,7 @@
       '<div class="self-run-box" id="self-run-box" hidden>' +
       '<div class="srt-head"><b>自测</b>' +
       '<button class="mini-btn" data-act="close-run">收起</button></div>' +
-      '<label class="field-label">输入</label><textarea id="run-input" rows="2" placeholder="3 5"></textarea>' +
+      '<label class="field-label">输入' + (sampleInput(p) ? '（示例：' + esc(sampleInput(p).replace(/\n/g, ' ')) + '）' : '') + '</label><textarea id="run-input" rows="2" placeholder="' + esc(sampleInput(p) || '按题目要求输入') + '"></textarea>' +
       '<div class="srt-actions"><button class="btn small primary" data-act="do-run">运行</button></div>' +
       '<div id="run-output" class="run-output"></div></div>' +
       '</div>';
@@ -408,8 +428,8 @@
   /* ---------- 排行榜（只看本班） ---------- */
   function renderBoard() {
     var me = Store.current();
-    var myCn = me ? Store.classNo(me.klass) : null;
-    var rows = Store.leaderboard().filter(function (r) { return r.cn === myCn; });
+    var myKey = me ? classGroupKey(me.klass) : null;
+    var rows = Store.leaderboard().filter(function (r) { return classGroupKey(r.klass) === myKey; });
     var body = '<div class="crumb"><a href="#/home">课程</a> / 排行榜</div>' +
       '<h1 class="page-title">本班排行</h1>' +
       '<div class="table-wrap"><table class="table"><thead><tr><th>名次</th><th>姓名</th><th>班级</th><th>通过</th><th>得分</th><th>最近</th></tr></thead><tbody>' +
@@ -431,10 +451,10 @@
     }
     var rows = Store.leaderboard();
     var allRows = rows;
-    // 班级筛选（按班号分组，提取不到班号的归「其他」）
+    // 班级筛选（年级 + 班号分组，提取不到班号的归「其他」）
     var classGroups = {};
     allRows.forEach(function (r) {
-      var k = r.cn === null || r.cn === undefined ? '其他' : String(r.cn);
+      var k = classGroupKey(r.klass);
       (classGroups[k] = classGroups[k] || []).push(r);
     });
     if (teacherClassFilter !== '' && !classGroups[teacherClassFilter]) teacherClassFilter = '';
@@ -443,11 +463,12 @@
     var dirMul = teacherSort.dir === 'asc' ? 1 : -1;
     rows = rows.slice().sort(function (a, b) {
       if (teacherSort.key === 'no') {
+        var ga = a.grade || '', gb = b.grade || '';
         var ca = a.cn === null || a.cn === undefined ? 9999 : a.cn;
         var cb = b.cn === null || b.cn === undefined ? 9999 : b.cn;
         var na = a.no === null || a.no === undefined ? 9999 : a.no;
         var nb = b.no === null || b.no === undefined ? 9999 : b.no;
-        return dirMul * (ca - cb || na - nb) || a.name.localeCompare(b.name, 'zh');
+        return dirMul * (ga.localeCompare(gb, 'zh') || ca - cb || na - nb) || a.name.localeCompare(b.name, 'zh');
       }
       return dirMul * ((a.score || 0) - (b.score || 0)) || (b.solved || 0) - (a.solved || 0) || a.name.localeCompare(b.name, 'zh');
     });
@@ -490,11 +511,9 @@
       '<section class="section"><div class="section-head"><h2>成绩报表</h2><div class="btn-row">' +
       '<select id="teacher-class" class="switch-select" title="按班级筛选">' +
       '<option value="">全部班级 · ' + allTotal + ' 人</option>' +
-      Object.keys(classGroups).sort(function (a, b) {
-        return (a === '其他' ? 9999 : +a) - (b === '其他' ? 9999 : +b);
-      }).map(function (k) {
+      Object.keys(classGroups).sort(function (a, b) { return a.localeCompare(b, 'zh'); }).map(function (k) {
         return '<option value="' + esc(k) + '"' + (teacherClassFilter === k ? ' selected' : '') + '>' +
-          (k === '其他' ? '其他' : '初一(' + k + ')班') + ' · ' + classGroups[k].length + ' 人</option>';
+          esc(classGroupLabel(classGroups[k][0].klass)) + ' · ' + classGroups[k].length + ' 人</option>';
       }).join('') + '</select>' +
       '<button class="btn small" data-act="export-summary">导出汇总</button>' +
       '<button class="btn small" data-act="export-detail">导出明细</button>' +
@@ -810,6 +829,7 @@
       var fd = new FormData(f), name = String(fd.get('name') || '').trim();
       if (!name) return;
       var klass, no;
+      var grade = String(fd.get('grade') || Store.defaultGrade);
       var cNo = parseInt(fd.get('klassNo'), 10);
       no = parseInt(fd.get('no'), 10);
       if (isNaN(cNo) || isNaN(no)) return;
@@ -824,16 +844,16 @@
       // 固定的学生视角测试账号：不走名单校验、不需要教师密码
       if (isTestAccount(name, cNo, no)) {
         teacherMode = false;
-        klass = '测试班 ' + no + '号';
+        klass = grade + '(0)班 ' + no + '号';
         Store.ensureStudent(name, klass, no);
         go('home'); render(); toast('已进入测试学生视角', 'ok');
         restoreMine(name, klass); flushPending();
         return;
       }
       if (!cNo) return;
-      // 严格白名单：姓名 + 班级 + 学号 必须同时命中名单，名单外班级一律拒绝
-      if (!rosterFind(name, cNo, no)) { toast('名单中查无此人，请核对姓名、班级、学号', 'warn'); return; }
-      klass = '初一(' + cNo + ')班 ' + no + '号';
+      // 严格白名单：年级 + 姓名 + 班级 + 学号 必须同时命中名单
+      if (!rosterFind(name, grade, cNo, no)) { toast('名单中查无此人，请核对年级、姓名、班级、学号', 'warn'); return; }
+      klass = Store.makeKlass(grade, cNo, no);
       teacherMode = false;
       Store.ensureStudent(name, klass, no); render(); toast('欢迎，' + name, 'ok');
       restoreMine(name, klass); flushPending();

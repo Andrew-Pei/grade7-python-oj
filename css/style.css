@@ -1,4 +1,4 @@
-/* 初一信息科技 OJ — 极简黑白灰 */
+/* 信息科技 OJ — 极简黑白灰 */
 :root{
   --bg:#fff; --surface:#fff; --soft:#f7f7f7;
   --ink:#151515; --muted:#8a8a8a; --faint:#b4b4b4;
@@ -70,8 +70,8 @@ code{background:var(--soft);padding:1px 5px;border-radius:2px;font-family:Consol
 .identity-body{padding:8px 32px 32px}
 .identity-body form{display:flex;flex-direction:column;gap:14px;margin-top:18px}
 label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--muted)}
-input:not([type=radio]):not([type=checkbox]):not([type=file]),textarea{border:1px solid var(--line-2);border-radius:2px;padding:9px 11px;background:var(--bg);color:var(--ink);outline:none;width:100%;transition:border-color .18s}
-input:focus,textarea:focus{border-color:var(--ink)}
+input:not([type=radio]):not([type=checkbox]):not([type=file]),textarea,select[name=grade]{border:1px solid var(--line-2);border-radius:2px;padding:9px 11px;background:var(--bg);color:var(--ink);outline:none;width:100%;transition:border-color .18s}
+input:focus,textarea:focus,select[name=grade]:focus{border-color:var(--ink)}
 input::placeholder,textarea::placeholder{color:var(--faint)}
 .identity-existing{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
 .switch-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}

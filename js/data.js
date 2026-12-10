@@ -1,8 +1,8 @@
 /* 由 tools/build.js 自动生成，请勿直接编辑；改题请改 tools/weeks/*.js 后重新构建 */
 window.OJ_DATA = {
   "meta": {
-    "title": "初一信息科技 Python OJ",
-    "school": "初一信息科技",
+    "title": "信息科技 Python OJ",
+    "school": "信息科技",
     "teacherPassword": "676b4e91",
     "version": 1,
     "totalProblems": 128,

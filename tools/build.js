@@ -148,8 +148,8 @@ async function main() {
   const totalProblems = allProblems.length;
   const data = {
     meta: {
-      title: '初一信息科技 Python OJ',
-      school: '初一信息科技',
+      title: '信息科技 Python OJ',
+      school: '信息科技',
       teacherPassword: hashPwd(TEACHER_PASSWORD),
       version: 1,
       totalProblems,
@@ -167,7 +167,7 @@ async function main() {
     '/* 由 tools/build.js 自动生成：判题答案数据 */\nwindow.OJ_ANSWERS_B64 = ' + JSON.stringify(b64) + ';\n', 'utf8');
 
   // 教师参考答案
-  const lines = ['# 初一信息科技 Python OJ · 教师参考答案', '', `共 ${totalProblems} 题 / ${totalPoints} 分`, ''];
+  const lines = ['# 信息科技 Python OJ · 教师参考答案', '', `共 ${totalProblems} 题 / ${totalPoints} 分`, ''];
   weeks.forEach(w => {
     lines.push(`## 第 ${w.id} 周 · ${w.title}（${w.topic}）`);
     w.problems.forEach(p => {

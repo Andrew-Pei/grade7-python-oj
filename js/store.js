@@ -3,6 +3,21 @@
   'use strict';
   var KEY = 'oj_data_v1';
   var meta = window.OJ_DATA.meta;
+  var GRADES = ['初2029级', '初2028级', '初2027级', '高2029级', '高2028级', '高2027级'];
+  var DEFAULT_GRADE = '初2029级';
+  // 云端历史数据用「初一(N)班 M号」表示初2029级；键名沿用该格式以兼容老成绩
+  function normalizeKlass(s) { return String(s || '').replace(/^初一(?=\()/, '初2029级'); }
+  function canonKlass(s) { return String(s || '').replace(/^初2029级(?=\()/, '初一'); }
+  function gradeOf(klass) {
+    var s = String(klass || '').trim();
+    if (/^初一/.test(s)) return '初2029级'; // 兼容老格式「初一(18)班」「初一一十八班」
+    var m = s.match(/^(初|高)\d{4}级/);
+    return m ? m[0] : '';
+  }
+  function makeKlass(grade, cNo, no) {
+    var g = GRADES.indexOf(grade) >= 0 ? grade : DEFAULT_GRADE;
+    return g + '(' + cNo + ')班 ' + no + '号';
+  }
 
   function defaults() {
     return {
@@ -33,6 +48,8 @@
     if (!Array.isArray(data.students)) data.students = [];
     if (!Array.isArray(data.pending)) data.pending = [];
     if (!data.machineId) { data.machineId = uid().slice(1, 6); }
+    // 本地老格式升级为带年级的新文本；云端读取仍走 canonKlass 兼容旧键
+    data.students.forEach(function (s) { s.klass = normalizeKlass(s.klass); });
     dedupeStudents();
     save();
   } catch (e) { data = defaults(); }
@@ -47,8 +64,8 @@
   }
 
   function findStudent(name, klass) {
-    var n = String(name || '').trim(), k = String(klass || '').trim();
-    return data.students.find(function (s) { return s.name === n && s.klass === k; }) || null;
+    var n = String(name || '').trim(), k = canonKlass(String(klass || '').trim());
+    return data.students.find(function (s) { return s.name === n && canonKlass(s.klass) === k; }) || null;
   }
 
   function zhNumber(s) {
@@ -85,9 +102,9 @@
   function dedupeStudents() {
     var keep = [];
     data.students.forEach(function (s) {
-      var cn = classNo(s.klass), no = studentNo(s);
+      var cn = classNo(s.klass), no = studentNo(s), g = gradeOf(s.klass);
       var hit = keep.find(function (x) {
-        if (x.name !== s.name || classNo(x.klass) !== cn) return false;
+        if (x.name !== s.name || gradeOf(x.klass) !== g || classNo(x.klass) !== cn) return false;
         var xn = studentNo(x);
         return (xn == null || no == null || xn === no);
       });
@@ -113,11 +130,11 @@
   }
 
   function ensureStudent(name, klass, no) {
-    var n = String(name || '').trim(), k = String(klass || '').trim();
-    var cn = classNo(k);
-    // 规范化匹配：姓名相同且班号相同（兼容旧记录「初一(18)班30号」等自由格式）
+    var n = String(name || '').trim(), k = normalizeKlass(String(klass || '').trim());
+    var cn = classNo(k), g = gradeOf(k);
+    // 规范化匹配：姓名 + 年级 + 班号须一致（不同年级同名同班不会串成绩）
     var s = data.students.find(function (x) {
-      return x.name === n && cn !== null && classNo(x.klass) === cn;
+      return x.name === n && gradeOf(x.klass) === g && cn !== null && classNo(x.klass) === cn;
     }) || findStudent(n, k);
     if (!s) {
       s = { id: uid(), name: n, klass: k, createdAt: Date.now(), submissions: {} };
@@ -199,7 +216,7 @@
       return {
         id: s.id, name: s.name, klass: s.klass, no: studentNo(s),
         solved: p.solved, score: p.score, max: p.max,
-        cn: classNo(s.klass),
+        grade: gradeOf(s.klass), cn: classNo(s.klass),
         rate: p.tried ? Math.round(p.solved / p.tried * 100) : 0,
         lastAt: Math.max.apply(null, [0].concat(Object.keys(s.submissions).map(function (k) { return s.submissions[k].lastAt || 0; })))
       };
@@ -229,22 +246,22 @@
   }
 
   function exportSummaryCSV() {
-    var head = ['姓名', '班级', '通过题数', '总题数', '得分', '满分', '正确率', '最近提交'];
+    var head = ['姓名', '年级', '班级', '通过题数', '总题数', '得分', '满分', '正确率', '最近提交'];
     var lines = [head.map(csvCell).join(',')];
     leaderboard().forEach(function (r) {
-      lines.push([r.name, r.klass, r.solved, meta.totalProblems, r.score, r.max, r.rate + '%',
+      lines.push([r.name, r.grade, r.klass, r.solved, meta.totalProblems, r.score, r.max, r.rate + '%',
         r.lastAt ? new Date(r.lastAt).toLocaleString('zh-CN') : ''].map(csvCell).join(','));
     });
     return lines.join('\n');
   }
 
   function exportDetailCSV() {
-    var head = ['姓名', '班级', '题目ID', '状态', '最高分', '满分', '尝试次数', '提交时间'];
+    var head = ['姓名', '年级', '班级', '题目ID', '状态', '最高分', '满分', '尝试次数', '提交时间'];
     var lines = [head.map(csvCell).join(',')];
     data.students.forEach(function (s) {
       Object.keys(s.submissions).forEach(function (pid) {
         var r = s.submissions[pid];
-        lines.push([s.name, s.klass, pid, r.bestStatus || r.status, r.bestScore || r.score, r.maxScore, r.tries,
+        lines.push([s.name, gradeOf(s.klass), s.klass, pid, r.bestStatus || r.status, r.bestScore || r.score, r.maxScore, r.tries,
           r.lastAt ? new Date(r.lastAt).toLocaleString('zh-CN') : ''].map(csvCell).join(','));
       });
     });
@@ -266,12 +283,12 @@
       var stamp = isNaN(parsed) ? Date.now() : parsed;
       var tries = Number(r[ix('尝试次数')] || 1);
       if (!name || !pid) return;
-      // 规范化匹配：姓名相同且班号相同（兼容新旧班级写法），退化为原文匹配
-      var cn = classNo(klass);
+      // 规范化匹配：姓名 + 年级 + 班号相同（兼容新旧班级写法），退化为原文匹配
+      var cn = classNo(klass), g = gradeOf(klass);
       var s = data.students.find(function (x) {
-        return x.name === name && cn !== null && classNo(x.klass) === cn;
+        return x.name === name && gradeOf(x.klass) === g && cn !== null && classNo(x.klass) === cn;
       }) || findStudent(name, klass);
-      if (!s) { s = { id: uid(), name: name, klass: klass, createdAt: Date.now(), submissions: {} }; data.students.push(s); added++; }
+      if (!s) { s = { id: uid(), name: name, klass: normalizeKlass(klass), createdAt: Date.now(), submissions: {} }; data.students.push(s); added++; }
       var old = s.submissions[pid];
       if (!old) { s.submissions[pid] = { status: String(r[ix('状态')] || 'AC'), score: score, bestScore: score, bestStatus: score >= maxScore ? 'AC' : String(r[ix('状态')] || 'WA'), maxScore: maxScore, tries: tries, lastAt: stamp }; updated++; }
       else {
@@ -317,16 +334,16 @@
       if (!name || !r.pid) return;
       var s = findStudent(name, klass);
       if (!s) {
-        // 宽松匹配：姓名 + 班号 + 学号（兼容清洗前的自由格式班级，避免同一学生重复建行）
-        var cn = classNo(klass), nok = noOf(klass);
+        // 宽松匹配：姓名 + 年级 + 班号 + 学号（兼容清洗前自由格式，同时隔离跨年级同名同班）
+        var cn = classNo(klass), nok = noOf(klass), g = gradeOf(klass);
         s = data.students.find(function (x) {
           var xn = studentNo(x);
-          return x.name === name && cn !== null && classNo(x.klass) === cn &&
+          return x.name === name && gradeOf(x.klass) === g && cn !== null && classNo(x.klass) === cn &&
             (xn == null || nok == null || xn === nok);
         }) || null;
-        if (s && s.klass !== klass) s.klass = klass; // 顺带把旧记录升级为规范格式
+        if (s) s.klass = normalizeKlass(klass); // 顺带把旧记录升级为规范格式
       }
-      if (!s) { s = { id: uid(), name: name, klass: klass, createdAt: Date.now(), submissions: {} }; data.students.push(s); added++; }
+      if (!s) { s = { id: uid(), name: name, klass: normalizeKlass(klass), createdAt: Date.now(), submissions: {} }; data.students.push(s); added++; }
       var old = s.submissions[r.pid];
       if (!old) {
         s.submissions[r.pid] = {
@@ -356,6 +373,7 @@
     get settings() { return data.settings; },
     get machineId() { return data.machineId; },
     save: save, current: current, ensureStudent: ensureStudent, switchStudent: switchStudent, classNo: classNo, classLabel: classLabel,
+    grades: GRADES, defaultGrade: DEFAULT_GRADE, gradeOf: gradeOf, makeKlass: makeKlass, canonKlass: canonKlass,
     submit: submit, progress: progress, leaderboard: leaderboard,
     exportSummaryCSV: exportSummaryCSV, exportDetailCSV: exportDetailCSV,
     importDetailCSV: importDetailCSV, resetAll: resetAll, csvParse: csvParse,
